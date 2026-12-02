@@ -1332,7 +1332,7 @@ function buildAppShell(){
     +'<div style="width:36px;height:36px;background:var(--accent);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;">&#128203;</div>'
     +'<div style="flex:1;">'
     +'<div style="font-size:16px;font-weight:700;">Attendance Register</div>'
-    +'<div style="font-size:11px;color:var(--gray-400);">English with John &middot; 2026&#8211;27 &nbsp;<span style="color:#86efac;font-size:10px;">v19.2</span></div>'
+    +'<div style="font-size:11px;color:var(--gray-400);">English with John &middot; 2026&#8211;27 &nbsp;<span style="color:#86efac;font-size:10px;">v19.3</span></div>'
     +'</div>'
     +'<span id="flash" style="font-size:12px;color:var(--green);font-weight:600;display:none;"></span>'
     +'<span id="live-dot" style="font-size:11px;color:#94a3b8;display:none;">&#9679; Live</span>'
@@ -1968,18 +1968,30 @@ function weekVal(w){
 }
 // ── What happened with this group last time ───────────────────────────────
 // A teacher writing up a lesson should not be starting from a blank box. This
-// pulls the last couple of weeks for the SAME class — what they wrote, and the
+// pulls the two lessons before it for the SAME group — what was written, and the
 // feedback John sent back — so the comment continues a thread.
+// The group is recognised by its name AND its students, not by day and time:
+// two groups can share a name and a slot (Balaguer and Artesa), which showed one
+// teacher another teacher's class; and a group that meets twice a week now shows
+// its Tuesday lesson when writing up Thursday. A covered lesson still counts,
+// because it is the same students.
+function groupNames(x){
+  const plain=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+  return new Set((x.students||[]).filter(s=>s&&s.name&&s.status!=='dropped'&&s.flag!=='dropped'&&s.flag!=='visitor').map(s=>plain(s.name)));
+}
+function sameGroup(a,b){
+  if(!a||!b||a.course!==b.course) return false;
+  const A=groupNames(a), B=groupNames(b);
+  if(!A.size||!B.size) return a.teacher===b.teacher&&a.day===b.day&&a.time===b.time;
+  let shared=0; A.forEach(n=>{ if(B.has(n)) shared++; });
+  return shared/Math.min(A.size,B.size)>=0.5;
+}
 function previousForSlot(r, howMany){
   if(!r) return [];
   const t=recStamp(r);
   return state.records
-    .filter(x=>x && x.id!==r.id && !x.isPlanning
-      // Matched on the CLASS, not the teacher: same day, same time, same group.
-      // So a lesson someone covered still shows, and a covering teacher sees
-      // what happened the week before.
-      && x.day===r.day && x.time===r.time && x.course===r.course
-      && recStamp(x)<t && hasRealComment(x))
+    .filter(x=>x && x.id!==r.id && !x.isPlanning && !isDeletedRecord(x)
+      && recStamp(x)<t && hasRealComment(x) && sameGroup(x,r))
     .sort((p,q)=>recStamp(q)-recStamp(p))
     .slice(0, howMany||2)
     // Take the most recent few, then show them oldest first so reading down the
@@ -1994,7 +2006,7 @@ function previousPanel(r){
   box.open=true;
   const sum=document.createElement('summary');
   sum.style.cssText='cursor:pointer;padding:7px 11px;font-size:11px;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.05em;list-style:none;';
-  sum.textContent='Last time with this group ('+prior.length+')';
+  sum.textContent=prior.length===1?'This group\'s last lesson':'This group\'s last '+prior.length+' lessons';
   box.appendChild(sum);
   prior.forEach(x=>{
     const fb=(state.feedback&&(state.feedback[x.id]||state.feedback[String(x.id)]))||{};
@@ -2002,7 +2014,7 @@ function previousPanel(r){
     const d=document.createElement('div');
     d.style.cssText='padding:8px 11px;border-top:1px solid #eef2ff;font-size:12px;line-height:1.55;';
     const by=(x.teacher&&x.teacher!==r.teacher)?' · '+escHtml(x.teacher):'';
-    d.innerHTML='<div style="font-size:10px;font-weight:700;color:#94a3b8;margin-bottom:3px;">'+escHtml(x.date||'')+' · '+escHtml(x.week||'')+by+'</div>'
+    d.innerHTML='<div style="font-size:10px;font-weight:700;color:#94a3b8;margin-bottom:3px;">'+escHtml(x.day||'')+' '+escHtml(x.date||'')+' · '+escHtml(x.time||'')+by+'</div>'
       +'<div style="color:#334155;">'+escHtml(x.comment)+'</div>'
       +(adminFb?'<div style="margin-top:5px;padding:6px 9px;background:#eef2ff;border-radius:6px;color:#3730a3;white-space:pre-wrap;">'
         +'<span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#6366f1;">John said</span><br>'
