@@ -1332,7 +1332,7 @@ function buildAppShell(){
     +'<div style="width:36px;height:36px;background:var(--accent);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0;">&#128203;</div>'
     +'<div style="flex:1;">'
     +'<div style="font-size:16px;font-weight:700;">Attendance Register</div>'
-    +'<div style="font-size:11px;color:var(--gray-400);">English with John &middot; 2026&#8211;27 &nbsp;<span style="color:#86efac;font-size:10px;">v19.3</span></div>'
+    +'<div style="font-size:11px;color:var(--gray-400);">English with John &middot; 2026&#8211;27 &nbsp;<span style="color:#86efac;font-size:10px;">v19.4</span></div>'
     +'</div>'
     +'<span id="flash" style="font-size:12px;color:var(--green);font-weight:600;display:none;"></span>'
     +'<span id="live-dot" style="font-size:11px;color:#94a3b8;display:none;">&#9679; Live</span>'
@@ -1979,12 +1979,9 @@ function groupNames(x){
   const plain=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
   return new Set((x.students||[]).filter(s=>s&&s.name&&s.status!=='dropped'&&s.flag!=='dropped'&&s.flag!=='visitor').map(s=>plain(s.name)));
 }
+// That lesson: the same teacher's same class, on the same day at the same time.
 function sameGroup(a,b){
-  if(!a||!b||a.course!==b.course) return false;
-  const A=groupNames(a), B=groupNames(b);
-  if(!A.size||!B.size) return a.teacher===b.teacher&&a.day===b.day&&a.time===b.time;
-  let shared=0; A.forEach(n=>{ if(B.has(n)) shared++; });
-  return shared/Math.min(A.size,B.size)>=0.5;
+  return !!(a&&b&&a.teacher===b.teacher&&a.course===b.course&&a.day===b.day&&a.time===b.time);
 }
 function previousForSlot(r, howMany){
   if(!r) return [];
@@ -2006,7 +2003,7 @@ function previousPanel(r){
   box.open=true;
   const sum=document.createElement('summary');
   sum.style.cssText='cursor:pointer;padding:7px 11px;font-size:11px;font-weight:700;color:#4f46e5;text-transform:uppercase;letter-spacing:.05em;list-style:none;';
-  sum.textContent=prior.length===1?'This group\'s last lesson':'This group\'s last '+prior.length+' lessons';
+  sum.textContent=(prior.length===1?'Your last comment on ':'Your last '+prior.length+' comments on ')+r.course+' · '+r.day+' '+r.time;
   box.appendChild(sum);
   prior.forEach(x=>{
     const fb=(state.feedback&&(state.feedback[x.id]||state.feedback[String(x.id)]))||{};
