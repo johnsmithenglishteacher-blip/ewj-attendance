@@ -435,7 +435,7 @@ function logRoster(type, name, slot, scope){
 // NAMES, which is tiny and quick. So: ask for the names, work out which ones are
 // wanted, then fetch those in small batches. Nothing ever depends on one huge
 // transfer, progress is visible, and a single slow register cannot sink the lot.
-async function fetchRecordsPaged(base, fromMs, onProgress){
+async function fetchRecordsPaged(base, fromMs, onProgress, beforeMs){
   const say = (m, info) => { try{ onProgress && onProgress(m, info); }catch(e){} };
   const race = (p, ms, what) => Promise.race([
     p, new Promise((_,rej)=>setTimeout(()=>rej(new Error(what+' took longer than '+Math.round(ms/1000)+'s')), ms))
@@ -453,6 +453,12 @@ async function fetchRecordsPaged(base, fromMs, onProgress){
     names = names.filter(k=>{
       const n = Number(String(k).replace(/^r/,''));
       return !isFinite(n) || n === 0 ? true : n >= fromMs;   // undateable names are kept
+    });
+  }
+  if(beforeMs){
+    names = names.filter(k=>{
+      const n = Number(String(k).replace(/^r/,''));
+      return isFinite(n) && n > 0 && n < beforeMs;          // only the older ones, dated
     });
   }
   // Newest first, so the useful ones arrive even if the tail is slow.
@@ -485,12 +491,12 @@ async function fetchRecordsPaged(base, fromMs, onProgress){
 // /records.json ran past 60 seconds and failed, so this app was quietly falling
 // back to each device's cached copy and looking fine while being out of date.
 // Fetch them in batches instead, and keep the cache as a last resort only.
-async function fetchAllRecords(onCount){
+async function fetchAllRecords(onCount, fromMs, beforeMs){
   try{
-    const obj = await fetchRecordsPaged(FB_URL, 0, (m, info) => {
+    const obj = await fetchRecordsPaged(FB_URL, fromMs||0, (m, info) => {
       console.log('[registers]', m);
       if(onCount && info) onCount(info);
-    });
+    }, beforeMs||0);
     const arr = Object.keys(obj).map(key=>{
       const x = obj[key];
       if(x && !x.id){
@@ -995,15 +1001,31 @@ async function bootFromFirebase(){
         return;
       }
     } else {
-      if(ld){ld.style.color='#b45309';ld.textContent='● First load…';}
+      // A device with nothing saved yet (a new phone, or the app just installed).
+      // The last four weeks come first and the register is usable in seconds; the
+      // rest of the course then arrives quietly in the background for History.
+      const cut=Date.now()-28*86400000;
+      if(ld){ld.style.color='#b45309';ld.textContent='● Loading recent…';}
       fresh=await fetchAllRecords(n=>{
-        if(ld) ld.textContent='● '+n.done+'/'+n.total+' registers';
-      });
+        if(ld) ld.textContent='● Recent '+n.done+'/'+n.total;
+      }, cut);
+      if(fresh&&fresh.length) mergeFresh(fresh);
+      if(ld){ld.style.color='#b45309';ld.textContent='● Older lessons…';}
+      const older=await fetchAllRecords(n=>{
+        if(ld) ld.textContent='● Older lessons '+n.done+'/'+n.total;
+      }, 0, cut);
+      if(older&&older.length){ mergeFresh(older); }
+      if(ld){ ld.style.color=(fresh&&fresh.length)?'#16a34a':'#b45309'; ld.textContent=(fresh&&fresh.length)?'● Live':'● Cached only'; }
+      return;
     }
     if(!fresh||!fresh.length){
       if(ld){ld.style.color='#b45309';ld.textContent='● Cached only';}
       return;
     }
+    mergeFresh(fresh);
+    if(ld){ld.style.color='#16a34a';ld.textContent='● Live';}
+  })();
+  function mergeFresh(fresh){
     const byId2={};
     state.records.forEach(r=>{ if(r&&r.id) byId2[r.id]=r; });
     fresh.forEach(r=>{ if(r&&r.id&&r.teacher&&!isDeletedRecord(r)&&!isStaleRecord(r)) byId2[r.id]=mergeRecord(byId2[r.id], r); });
@@ -1012,9 +1034,8 @@ async function bootFromFirebase(){
       .sort((a,b)=>(a.id||0)-(b.id||0));
     lsSet('ewj-records',state.records);
     mergeFeedbackIntoRecords();
-    if(ld){ld.style.color='#16a34a';ld.textContent='● Live';}
     renderLater(renderAll);
-  })();
+  }
 
   // Subscribe to live updates — re-render when any device changes data
   // Poll records every 30 seconds
