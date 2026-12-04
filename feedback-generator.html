@@ -79,7 +79,7 @@
         value="https://emglish-with-john-default-rtdb.europe-west1.firebasedatabase.app">
     </div>
     <div>
-      <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;">Claude API Key <span style="color:#dc2626;font-weight:700;">← paste new key here</span></div>
+      <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:4px;">Claude API Key <span style="color:#dc2626;font-weight:700;">← paste once, it is remembered</span></div>
       <input id="apiKey" type="password" style="width:100%;padding:8px;border:1.5px solid #f59e0b;border-radius:8px;font-size:12px;font-family:monospace;" placeholder="sk-ant-api03-...">
     </div>
   </div>
@@ -209,6 +209,23 @@ const FB_URL = () => {
 // paste (a space, a line break, an invisible character from a web page or a note)
 // makes the browser refuse to send the request at all, so it is dropped here.
 const API_KEY = () => document.getElementById('apiKey').value.replace(/[^\x21-\x7E]/g, '');
+// Remember the key on this device, so it never has to be pasted again. It is the
+// same saved key the Morning dashboard uses, so saving it in either one fills both.
+(function rememberKey(){
+  const box = document.getElementById('apiKey'); if (!box) return;
+  let saved = '';
+  try { saved = localStorage.getItem('ewj_api_key') || ''; } catch(e) {}
+  if (saved && !box.value) box.value = saved;
+  const note = document.createElement('div');
+  note.style.cssText = 'font-size:11px;margin-top:4px;color:#15803d;font-weight:600;';
+  const show = () => { note.textContent = box.value.trim() ? '\u2713 Saved on this device' : ''; };
+  show(); box.insertAdjacentElement('afterend', note);
+  box.addEventListener('input', () => {
+    const v = box.value.replace(/[^\x21-\x7E]/g, '');
+    try { if (v) localStorage.setItem('ewj_api_key', v); else localStorage.removeItem('ewj_api_key'); } catch(e) {}
+    show();
+  });
+})();
 
 let records = [];
 let missingCommentRecs = [];
