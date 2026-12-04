@@ -1,0 +1,30 @@
+{
+ "id": "ewj-morning",
+ "name": "EWJ Morning Dashboard",
+ "short_name": "EWJ Morning",
+ "start_url": "EWJ-morning.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#2c6ba4",
+ "icons": [
+  {
+   "src": "icon-morning-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-morning-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-morning-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
