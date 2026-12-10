@@ -1211,6 +1211,16 @@ function weeklyAskKey(t){ return 'qw_'+t.key+'_'+dateKey(coachWeekRange.mon); }
 // Called when the message is copied, which is the moment it is on its way to the
 // teacher. Adds, keeps or removes that week's question to match the message.
 // Returns '' when all is well, or a short reason if the list could not be updated.
+// The sentence just before the question in the message: what "this", "him" or "it" means.
+function weeklyAbout(question, message){
+  const m=String(message||''), at=m.indexOf(question);
+  if(at<=0) return '';
+  const paras=m.slice(0,at).split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const before=String(paras[paras.length-1]||'').replace(/\s+/g,' ').trim();
+  const sentences=before.match(/[^.!?]+[.!?]+/g)||(before?[before]:[]);
+  let last=String(sentences[sentences.length-1]||'').replace(/^[^A-Za-z0-9À-ÿ]+/,'').trim();
+  return last.length>240?last.slice(0,237)+'…':last;
+}
 async function trackWeeklyAsk(t){
   if(!coachWeekRange) return '';
   const key=weeklyAskKey(t), q=inPersonQuestion(t.message);
@@ -1218,11 +1228,21 @@ async function trackWeeklyAsk(t){
     const r0=await fetch(FB+'/questions/'+key+'.json',{cache:'no-store'});
     if(!r0.ok) throw new Error('HTTP '+r0.status);
     const had=await r0.json();
+    // What the question is about, and the whole message, travel with it, so the
+    // list in the feedback generator says what "this" or "him" means.
+    const msg=String(t.message||'');
+    const about=weeklyAbout(q,msg);
     if(q){
-      if(had&&had.question===q) return '';            // already there, open or answered: leave it
+      if(had&&had.question===q){
+        if(!had.message){                                // stored before the context was kept: add it
+          const res=await fetch(FB+'/questions/'+key+'.json',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({about:about,message:msg})});
+          if(res.ok) askList[key]=Object.assign({},had,{about:about,message:msg});
+        }
+        return '';                                       // already there, open or answered: leave it
+      }
       const n=new Date(), pad=x=>String(x).padStart(2,'0');
       const entry={teacher:t.name,course:'',date:'week of '+fmtShort(coachWeekRange.mon),source:'weekly',
-                   question:q,askedAt:pad(n.getDate())+'/'+pad(n.getMonth()+1)+'/'+n.getFullYear(),status:'open'};
+                   question:q,about:about,message:msg,askedAt:pad(n.getDate())+'/'+pad(n.getMonth()+1)+'/'+n.getFullYear(),status:'open'};
       const res=await fetch(FB+'/questions/'+key+'.json',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(entry)});
       if(!res.ok) throw new Error('HTTP '+res.status);
       askList[key]=entry;
