@@ -465,12 +465,12 @@ const sampleShim={
   async json(prompt){
     const key=lget(LSK.key);if(!key)throw {code:'no_key'};
     let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:1800,messages:[{role:'user',content:prompt}]})})}catch(e){throw {code:'network'}}
+      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:6000,messages:[{role:'user',content:prompt}]})})}catch(e){throw {code:'network'}}
     if(r.status===429)throw {code:'rate_limited'};
     if(r.status===401||r.status===403)throw {code:'bad_key'};
     if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(e){}throw {code:'upstream_error',status:r.status,msg:m}}
     const j=await r.json();let t=(j.content||[]).filter(x=>x&&x.type==='text').map(x=>x.text||'').join('\n').trim();
-    if(!t)throw {code:'upstream_error',msg:'empty reply ('+(j.stop_reason||'no reason')+')'};
+    if(!t)throw {code:'upstream_error',msg:(j.stop_reason==='max_tokens'?'ran out of room before answering. Tap Brief me again':'empty reply ('+(j.stop_reason||'no reason')+')')};
     const m=t.match(/\{[\s\S]*\}/);
     if(m){try{const o=JSON.parse(m[0]);if(o&&typeof o==='object')return o}catch(e){}}
     const raw=t.replace(/^```(?:json)?/i,'').replace(/```$/,'').replace(/^\s*\{\s*"\w+"\s*:\s*"/,'').replace(/"\s*\}\s*$/,'').replace(/\\n/g,'\n').replace(/\\"/g,'"').trim();
