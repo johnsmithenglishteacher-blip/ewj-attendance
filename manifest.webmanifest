@@ -1,0 +1,22 @@
+{
+ "name": "Compass",
+ "short_name": "Compass",
+ "start_url": "compass.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#0D1726",
+ "theme_color": "#0D1726",
+ "icons": [
+  {
+   "src": "compass-icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "compass-icon.png",
+   "sizes": "1024x1024",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
