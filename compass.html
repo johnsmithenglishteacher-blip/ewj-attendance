@@ -139,7 +139,7 @@ input[type=checkbox]:checked::after{transform:rotate(-45deg) scale(1)}
   color-scheme:dark}
 body{background:var(--bg);color:var(--ink);font-family:var(--body);font-weight:400;font-size:16px;letter-spacing:.005em}
 body::before{display:none}
-#app{padding-top:14px}
+#app{padding-top:calc(14px + env(safe-area-inset-top))}
 header.top{display:flex;align-items:center;gap:14px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--line);position:relative}
 header.top::after{content:'';position:absolute;left:0;bottom:-1px;width:64px;height:2px;background:var(--red)}
 header.top>div:first-of-type{flex:1;min-width:0}
