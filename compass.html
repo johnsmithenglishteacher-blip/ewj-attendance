@@ -469,11 +469,12 @@ const sampleShim={
     if(r.status===429)throw {code:'rate_limited'};
     if(r.status===401||r.status===403)throw {code:'bad_key'};
     if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(e){}throw {code:'upstream_error',status:r.status,msg:m}}
-    const j=await r.json();let t=(j.content&&j.content[0]&&j.content[0].text)||'';
-    const m=t.match(/\{[\s\S]*\}/);if(!m)throw {code:'upstream_error',msg:'empty reply'};
-    try{return JSON.parse(m[0])}catch(e){
-      const raw=m[0].replace(/^\{\s*"\w+"\s*:\s*"/,'').replace(/"\s*\}\s*$/,'').replace(/\\n/g,'\n').replace(/\\"/g,'"');
-      return {brief:raw,reply:raw}}
+    const j=await r.json();let t=(j.content||[]).filter(x=>x&&x.type==='text').map(x=>x.text||'').join('\n').trim();
+    if(!t)throw {code:'upstream_error',msg:'empty reply ('+(j.stop_reason||'no reason')+')'};
+    const m=t.match(/\{[\s\S]*\}/);
+    if(m){try{const o=JSON.parse(m[0]);if(o&&typeof o==='object')return o}catch(e){}}
+    const raw=t.replace(/^```(?:json)?/i,'').replace(/```$/,'').replace(/^\s*\{\s*"\w+"\s*:\s*"/,'').replace(/"\s*\}\s*$/,'').replace(/\\n/g,'\n').replace(/\\"/g,'"').trim();
+    return {brief:raw,reply:raw};
   }
 };
 function aiErr(e){const c=e&&e.code;
