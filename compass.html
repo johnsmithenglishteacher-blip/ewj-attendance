@@ -464,15 +464,25 @@ const mcpShim={
 const sampleShim={
   async json(prompt){
     const key=lget(LSK.key);if(!key)throw {code:'no_key'};
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:600,messages:[{role:'user',content:prompt}]})});
+    let r;try{r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key.trim(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:1800,messages:[{role:'user',content:prompt}]})})}catch(e){throw {code:'network'}}
     if(r.status===429)throw {code:'rate_limited'};
-    if(!r.ok)throw {code:'upstream_error'};
+    if(r.status===401||r.status===403)throw {code:'bad_key'};
+    if(!r.ok){let m='';try{const j=await r.json();m=(j.error&&j.error.message)||''}catch(e){}throw {code:'upstream_error',status:r.status,msg:m}}
     const j=await r.json();let t=(j.content&&j.content[0]&&j.content[0].text)||'';
-    const m=t.match(/\{[\s\S]*\}/);if(!m)throw {code:'upstream_error'};
-    return JSON.parse(m[0]);
+    const m=t.match(/\{[\s\S]*\}/);if(!m)throw {code:'upstream_error',msg:'empty reply'};
+    try{return JSON.parse(m[0])}catch(e){
+      const raw=m[0].replace(/^\{\s*"\w+"\s*:\s*"/,'').replace(/"\s*\}\s*$/,'').replace(/\\n/g,'\n').replace(/\\"/g,'"');
+      return {brief:raw,reply:raw}}
   }
 };
+function aiErr(e){const c=e&&e.code;
+  if(c==='no_key')return 'No Claude API key on this device yet. Tap Setup at the top, paste your key in the second box and try again.';
+  if(c==='bad_key')return 'Claude rejected the API key. Open Setup and paste the key again, with no spaces.';
+  if(c==='network')return 'Could not reach Claude. Check your connection and try again.';
+  if(c==='rate_limited')return 'Too many requests. Wait a moment and try again.';
+  if(c==='upstream_error')return 'Claude returned an error'+(e.status?' ('+e.status+')':'')+(e.msg?': '+e.msg:'')+'.';
+  return 'I could not prepare that. Try again.'}
 let bestVoice=null;
 function pickVoice(){const v=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
   const sc=x=>(/premium|enhanced/i.test(x.name)?4:0)+(/^en[-_]GB/i.test(x.lang)?3:/^en/i.test(x.lang)?1:0)+(/daniel|serena|oliver|kate|samantha/i.test(x.name)?1:0);
@@ -684,7 +694,7 @@ async function briefMe(){
    'Reply as JSON only: {"brief":"paragraphs separated by a blank line"}';
   let r;
   try{r=await sample.json(prompt,{modelTier:'quick',cache:false});}
-  catch(e){S.briefBusy=false;S.brief={text:(e&&e.code==='rate_limited')?'Too many requests. Wait a moment and try again.':'I could not prepare the briefing. Try again.'};render();return;}
+  catch(e){S.briefBusy=false;S.brief={text:aiErr(e)};render();return;}
   SFX.play('brief');S.briefBusy=false;S.brief={text:String((r&&r.brief)||'Nothing to report.').trim(),at:Date.now(),school:!!schoolTxt};render();
   if(S.voice&&tts){try{await speakLong(S.brief.text)}catch(e){}}
 }
@@ -989,7 +999,7 @@ async function send(){
   let r;
   try{r=await sample.json(prompt);}
   catch(e){const c=e&&e.code;
-    S.msgs[idx].text=c==='no_key'?'Add your Claude API key in Settings (Today tab) so I can sort this. Saved it as a note.':c==='not_granted'?'Claude access was declined, so I saved it as a note.':(c==='rate_limited'?'Too many requests. Wait a moment and send again.':'I could not sort that. Saved it as a note.');
+    S.msgs[idx].text=(c==='bad_key'||c==='network'||c==='upstream_error'||c==='no_key'?aiErr(e)+' Saved it as a note.':c==='not_granted'?'Claude access was declined, so I saved it as a note.':(c==='rate_limited'?'Too many requests. Wait a moment and send again.':'I could not sort that. Saved it as a note.'));
     if(c!=='rate_limited')saveItem({id:uid(),kind:'note',text,due:null,done:false,created:Date.now()});else render();return;}
   r=r||{};const kind=String(r.kind||'note').toLowerCase();
   const title=(r.title||text).toString().slice(0,200);
