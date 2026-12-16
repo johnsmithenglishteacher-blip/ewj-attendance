@@ -393,7 +393,8 @@ nav.tabs{z-index:10}
   <header class="top">
     <div><h1 id="greet">Compass</h1><div class="date" id="dateline"></div><div class="note" id="syncBadge" aria-live="polite"></div></div>
     <div class="tg"><button class="ghost small" id="speakToggle" aria-pressed="false" hidden>Voice off</button>
-    <button class="ghost small" id="sfxToggle" aria-pressed="true">Sound on</button></div>
+    <button class="ghost small" id="sfxToggle" aria-pressed="true">Sound on</button>
+    <button class="small" id="setupBtn">Setup</button></div>
   </header>
   <div class="rhythm" id="rhythm"></div>
   <main id="main"></main>
@@ -1122,6 +1123,8 @@ function wrapTts(){if(!tts||tts.__w)return;tts.__w=1;const mark=t=>{window.__spk
     requestAnimationFrame(frame)}
   window.__startWave=()=>{if(!run)requestAnimationFrame(frame)};
 })();
+const sb=$('#setupBtn');if(sb)sb.addEventListener('click',()=>{S.tab='today';S.setOpen=true;render();setTimeout(()=>{const e=document.getElementById('settingsBox');if(e)e.scrollIntoView({behavior:'smooth',block:'center'})},80)});
+try{const q=new URLSearchParams(location.search),c=q.get('cid');if(c&&/\.apps\.googleusercontent\.com$/.test(c.trim())){localStorage.setItem(LSK.cid,c.trim());history.replaceState(null,'',location.pathname)}}catch(e){}
 const sf=$('#sfxToggle');if(sf){sf.textContent=SFX.on?'Sound on':'Sound off';sf.addEventListener('click',()=>{sf.textContent=SFX.toggle()?'Sound on':'Sound off';sf.setAttribute('aria-pressed',SFX.on?'true':'false')})}
 $('#speakToggle').addEventListener('click',()=>{S.voice=!S.voice;try{localStorage.setItem('jarvis.voice',S.voice?'1':'0')}catch(e){};if(!S.voice&&tts)tts.stop();render()});
 
