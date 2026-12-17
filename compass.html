@@ -593,7 +593,15 @@ function errText(e){
 }
 async function loadToday(){
   S.evLoading=true;S.evErr=null;render();
-  try{const k=dayKey();S.events=await fetchRange(k,addDays(k,1));}catch(e){S.evErr=errText(e);}
+  S.stale=false;
+  try{const k=dayKey();S.events=await fetchRange(k,addDays(k,1));
+    try{lset('compass.cacheToday',JSON.stringify({k:k,ev:S.events}))}catch(x){}}
+  catch(e){
+    let used=false;
+    try{const c=JSON.parse(lget('compass.cacheToday')||'null');
+      if(c&&c.k===dayKey()&&Array.isArray(c.ev)&&c.ev.length){S.events=c.ev.map(x=>Object.assign({},x,{start:new Date(x.start),end:new Date(x.end)}));S.stale=true;used=true}}catch(x){}
+    S.evErr=used?null:errText(e);
+  }
   S.evLoading=false;render();
 }
 async function loadWeek(){
@@ -777,7 +785,7 @@ function viewToday(){
   frag.append(bl);
 
   const tl=h('section',{class:'card','aria-label':'Today schedule'},h('h2',{},'Today',h('small',{text:wd(new Date(),true)})));
-  if(S.evErr){tl.append(h('div',{class:'err',text:S.evErr}));tl.append(h('div',{style:'margin-top:8px'},h('button',{text:'Open settings',onclick:()=>{S.setOpen=true;render();setTimeout(()=>{const e=document.getElementById('settingsBox');if(e)e.scrollIntoView({behavior:'smooth',block:'center'})},60)}})));}
+  if(S.evErr){tl.append(h('div',{class:'err',text:S.evErr}));if(lget('jarvis.hasAuth'))tl.append(h('div',{style:'margin-top:8px'},h('button',{text:'Reconnect Google (one tap)',onclick:async()=>{if(await gConnect())toast('Reconnected.')}})));tl.append(h('div',{style:'margin-top:8px'},h('button',{text:'Open settings',onclick:()=>{S.setOpen=true;render();setTimeout(()=>{const e=document.getElementById('settingsBox');if(e)e.scrollIntoView({behavior:'smooth',block:'center'})},60)}})));}
   const timed=S.events.filter(e=>!e.allDay),allday=S.events.filter(e=>e.allDay&&e.key<=key&&addDays(e.key,0)<=key);
   allday.forEach(e=>tl.append(h('div',{class:'note',text:'All day: '+e.title})));
   if(timed.length){const ul=h('ul',{class:'tl'});
@@ -785,6 +793,7 @@ function viewToday(){
       ul.append(h('li',{class:live?'now':(past?'past':'')},h('time',{text:fmtT(e.start)}),h('div',{},e.title,e.cal?h('span',{class:'tag',text:e.cal}):null)));});
     tl.append(ul);}
   else if(!S.evErr&&!S.evLoading)tl.append(h('div',{class:'empty',text:'No timed events today.'}));
+  if(S.stale&&!tokOk())tl.append(h('div',{class:'err',style:'margin-top:8px',text:'Showing your last saved agenda. Tap below to reconnect.'}),h('div',{style:'margin-top:8px'},h('button',{text:'Reconnect Google (one tap)',onclick:async()=>{if(await gConnect())toast('Reconnected.')}})));
   tl.append(h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',onclick:loadToday,text:S.evLoading?'Loading...':(S.evErr?'Retry':'Refresh')})));
   frag.append(tl);
 
@@ -1151,6 +1160,13 @@ async function boot(){
   render();
   loadToday();
   if(tokOk())syncNow();else silentRefresh();
+  /* first tap after opening: if Google needs a user gesture, reconnect then (works where silent refresh is blocked, e.g. iPhone) */
+  if(!tokOk()&&lget('jarvis.hasAuth')&&lget(LSK.cid)){
+    const once=ev=>{document.removeEventListener('click',once,true);
+      if(tokOk())return;const t=ev.target&&ev.target.tagName;if(/^(INPUT|TEXTAREA|SELECT)$/.test(t||''))return;
+      setTimeout(()=>{if(!tokOk())gConnect()},0)};
+    document.addEventListener('click',once,true);
+  }
 }
 boot();
 setInterval(()=>{if(S.tab==='today'&&document.visibilityState==='visible'&&!S.setOpen&&!/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||''))render()},60000);
