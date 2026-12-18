@@ -512,7 +512,22 @@ function xiEl(){if(!xiAudio){xiAudio=new Audio();xiAudio.preload='auto'}return x
 async function xiFetch(text){
   const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(xiVoice())+'?output_format=mp3_44100_64',{method:'POST',headers:{'xi-api-key':xiKey(),'Content-Type':'application/json'},body:JSON.stringify({text:String(text).slice(0,2500),model_id:'eleven_multilingual_v2'})});
   if(!r.ok)throw {code:'xi_'+r.status};
-  return URL.createObjectURL(await r.blob());
+  const blob=await r.blob();
+  try{return URL.createObjectURL(await xiLoud(blob))}catch(e){return URL.createObjectURL(blob)}
+}
+/* Make the voice louder on iPhone: decode, normalise to full scale, gently compress, play back as WAV */
+async function xiLoud(blob){
+  const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC)return blob;
+  const buf=await new Promise((res,rej)=>{const c=new AC(1,1,44100);const ab=blob.arrayBuffer?blob.arrayBuffer():null;(ab||Promise.reject()).then(a=>{const p=c.decodeAudioData(a,res,rej);if(p&&p.then)p.then(res,rej)},rej)});
+  const n=buf.length,ch=buf.numberOfChannels,sr=buf.sampleRate,d=new Float32Array(n);
+  for(let c=0;c<ch;c++){const x=buf.getChannelData(c);for(let i=0;i<n;i++)d[i]+=x[i]/ch}
+  let pk=0;for(let i=0;i<n;i++){const a=Math.abs(d[i]);if(a>pk)pk=a}
+  if(pk<0.001)return blob;
+  const g=1/pk,drive=1.8,nrm=Math.tanh(drive),out=new DataView(new ArrayBuffer(44+n*2));
+  const w=(o,t)=>{for(let i=0;i<t.length;i++)out.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');out.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');out.setUint32(16,16,true);out.setUint16(20,1,true);out.setUint16(22,1,true);out.setUint32(24,sr,true);out.setUint32(28,sr*2,true);out.setUint16(32,2,true);out.setUint16(34,16,true);w(36,'data');out.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const y=Math.tanh(d[i]*g*drive)/nrm;out.setInt16(44+i*2,Math.max(-1,Math.min(1,y*0.98))*32767,true)}
+  return new Blob([out.buffer],{type:'audio/wav'});
 }
 function xiPlay(url){return new Promise(res=>{const a=xiEl();const done=()=>{a.onended=a.onerror=null;try{URL.revokeObjectURL(url)}catch(e){}res()};a.onended=done;a.onerror=done;a.src=url;a.playbackRate=vRate();a.play().catch(done)})}
 const xiTts={
