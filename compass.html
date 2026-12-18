@@ -492,7 +492,7 @@ function pickVoice(){const v=(window.speechSynthesis&&speechSynthesis.getVoices(
 function vRate(){let r=1;try{r=parseFloat(localStorage.getItem('compass.rate'))}catch(e){}return(r>=0.6&&r<=1.4)?r:1}
 function fillVoiceSelect(sel){if(!sel||!window.speechSynthesis)return;const v=speechSynthesis.getVoices()||[];let cur='';try{cur=localStorage.getItem('compass.voice')||''}catch(e){}
   sel.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='Automatic (best British voice)';sel.append(o0);
-  v.slice().sort((a,b)=>{const ka=(/^en[-_]GB/i.test(a.lang)?0:/^en/i.test(a.lang)?1:2),kb=(/^en[-_]GB/i.test(b.lang)?0:/^en/i.test(b.lang)?1:2);return ka-kb||a.name.localeCompare(b.name)}).forEach(x=>{const o=document.createElement('option');o.value=x.voiceURI;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
+  v.filter(x=>/^en[-_]GB/i.test(x.lang)||x.voiceURI===cur).sort((a,b)=>{const ka=(/^en[-_]GB/i.test(a.lang)?0:/^en/i.test(a.lang)?1:2),kb=(/^en[-_]GB/i.test(b.lang)?0:/^en/i.test(b.lang)?1:2);return ka-kb||a.name.localeCompare(b.name)}).forEach(x=>{const o=document.createElement('option');o.value=x.voiceURI;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
   sel.value=cur;if(sel.value!==cur)sel.value=''}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=()=>{pickVoice();fillVoiceSelect(document.getElementById('setVoice'))}}
 const ttsShim=('speechSynthesis' in window)?{
@@ -504,7 +504,7 @@ const ttsShim=('speechSynthesis' in window)?{
 
 /* ---------- ElevenLabs (optional): natural British voice + microphone that works on iPhone ---------- */
 const XI={key:'compass.xikey',voice:'compass.xivoice'};
-const XI_VOICES=[['Xb7hH8MSUJpSbSDYk0k2','Alice (British, female, confident presenter)'],['pFZP5JQG7iQjIQuC4Bku','Lily (British, female, warm)'],['onwK4e9ZLuTAKqWW03F9','Daniel (British, male, deep)'],['JBFqnCBsd6RMkjVDRZzb','George (British, male, warm)']];
+const XI_VOICES=[['pFZP5JQG7iQjIQuC4Bku','Lily (British, female, warm)'],['Xb7hH8MSUJpSbSDYk0k2','Alice (British, female, confident presenter)'],['onwK4e9ZLuTAKqWW03F9','Daniel (British, male, deep)'],['JBFqnCBsd6RMkjVDRZzb','George (British, male, warm)']];
 function xiKey(){return lget(XI.key)}
 function xiVoice(){return lget(XI.voice)||XI_VOICES[0][0]}
 let xiAudio=null,xiGen=0,xiWarned=false;
