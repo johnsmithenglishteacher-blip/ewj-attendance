@@ -501,6 +501,87 @@ const ttsShim=('speechSynthesis' in window)?{
     if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=vRate();speechSynthesis.speak(u)},
   speakQueue:async parts=>{speechSynthesis.cancel();parts.forEach(t=>{t=String(t).trim();if(!t)return;const es=/[áéíóúñ¿¡àèòç]|\b(el|la|que|per|para|hola)\b/i.test(t);const u=new SpeechSynthesisUtterance(t);if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=vRate();speechSynthesis.speak(u)})},
   stop:()=>speechSynthesis.cancel()}:null;
+
+/* ---------- ElevenLabs (optional): natural British voice + microphone that works on iPhone ---------- */
+const XI={key:'compass.xikey',voice:'compass.xivoice'};
+const XI_VOICES=[['Xb7hH8MSUJpSbSDYk0k2','Alice (British, female, confident presenter)'],['pFZP5JQG7iQjIQuC4Bku','Lily (British, female, warm)'],['onwK4e9ZLuTAKqWW03F9','Daniel (British, male, deep)'],['JBFqnCBsd6RMkjVDRZzb','George (British, male, warm)']];
+function xiKey(){return lget(XI.key)}
+function xiVoice(){return lget(XI.voice)||XI_VOICES[0][0]}
+let xiAudio=null,xiGen=0,xiWarned=false;
+function xiEl(){if(!xiAudio){xiAudio=new Audio();xiAudio.preload='auto'}return xiAudio}
+async function xiFetch(text){
+  const r=await fetch('https://api.elevenlabs.io/v1/text-to-speech/'+encodeURIComponent(xiVoice())+'?output_format=mp3_44100_64',{method:'POST',headers:{'xi-api-key':xiKey(),'Content-Type':'application/json'},body:JSON.stringify({text:String(text).slice(0,2500),model_id:'eleven_multilingual_v2'})});
+  if(!r.ok)throw {code:'xi_'+r.status};
+  return URL.createObjectURL(await r.blob());
+}
+function xiPlay(url){return new Promise(res=>{const a=xiEl();const done=()=>{a.onended=a.onerror=null;try{URL.revokeObjectURL(url)}catch(e){}res()};a.onended=done;a.onerror=done;a.src=url;a.playbackRate=vRate();a.play().catch(done)})}
+const xiTts={
+  prime(){try{const a=xiEl();a.src='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';a.play().catch(()=>{})}catch(e){}},
+  async speakQueue(parts){
+    const gen=++xiGen;try{speechSynthesis.cancel()}catch(e){}
+    parts=(parts||[]).map(t=>String(t).trim()).filter(Boolean);if(!parts.length)return;
+    let next=xiFetch(parts[0]);
+    for(let i=0;i<parts.length;i++){
+      let url;try{url=await next}catch(e){
+        if(!xiWarned){xiWarned=true;toast(e&&e.code==='xi_401'?'ElevenLabs key was not accepted. Using the phone voice.':'ElevenLabs voice unavailable. Using the phone voice.')}
+        if(gen===xiGen&&ttsShim)ttsShim.speakQueue(parts.slice(i));return}
+      if(gen!==xiGen){try{URL.revokeObjectURL(url)}catch(e){}return}
+      next=i+1<parts.length?xiFetch(parts[i+1]).catch(e=>Promise.reject(e)):null;
+      if(next)next.catch(()=>{});
+      await xiPlay(url);
+      if(gen!==xiGen)return;
+    }
+  },
+  speak(t){return xiTts.speakQueue([t])},
+  stop(){xiGen++;try{xiEl().pause()}catch(e){}}
+};
+const ttsDyn={
+  prime(){const t=xiKey()?xiTts:ttsShim;t&&t.prime&&t.prime()},
+  speak(t){const x=xiKey()?xiTts:ttsShim;return x?x.speak(t):undefined},
+  speakQueue(a){const x=xiKey()?xiTts:ttsShim;return x?x.speakQueue(a):undefined},
+  stop(){try{xiTts.stop()}catch(e){}try{ttsShim&&ttsShim.stop()}catch(e){}}
+};
+function makeXiDict(){
+  let cb={p:()=>{},f:()=>{},s:()=>{}},rec=null,stream=null,chunks=[],ctx=null,timer=null;
+  const api={auto:true,
+    onPartial:f=>{cb.p=f},onFinal:f=>{cb.f=f},onState:f=>{cb.s=f},
+    async start(){
+      if(!navigator.mediaDevices||!window.MediaRecorder)throw {code:'unavailable'};
+      try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){throw {code:'not_granted'}}
+      const mt=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+      rec=new MediaRecorder(stream,mt?{mimeType:mt}:undefined);chunks=[];
+      rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+      rec.onstop=async()=>{
+        try{stream.getTracks().forEach(t=>t.stop())}catch(e){}
+        const blob=new Blob(chunks,{type:rec.mimeType||mt||'audio/mp4'});
+        if(blob.size<3000){cb.s({state:'idle'});return}
+        cb.s({state:'busy'});toast('Listening done. Transcribing...');
+        try{const fd=new FormData();fd.append('file',blob,'speech.'+(/mp4/.test(blob.type)?'m4a':'webm'));fd.append('model_id','scribe_v1');
+          const r=await fetch('https://api.elevenlabs.io/v1/speech-to-text',{method:'POST',headers:{'xi-api-key':xiKey()},body:fd});
+          if(!r.ok)throw {code:r.status};const j=await r.json();if(j&&j.text)cb.f({text:String(j.text).trim()});else toast('I did not catch that. Try again.')}
+        catch(e){toast(e&&e.code===401?'ElevenLabs key was not accepted.':'Could not transcribe. Try again.')}
+        cb.s({state:'idle'});
+      };
+      rec.start();cb.s({state:'listening'});
+      try{ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=512;src.connect(an);
+        const buf=new Uint8Array(an.fftSize);let heard=false,quiet=0;const t0=Date.now();
+        timer=setInterval(()=>{an.getByteTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));
+          if(m>14){heard=true;quiet=0}else quiet+=100;
+          if((heard&&quiet>=1800)||(!heard&&Date.now()-t0>9000)||Date.now()-t0>60000)api.stop()},100)}catch(e){}
+    },
+    async stop(){clearInterval(timer);try{ctx&&ctx.close()}catch(e){};try{rec&&rec.state!=='inactive'&&rec.stop()}catch(e){}}
+  };
+  return api;
+}
+function nativeDictAllowed(){return !(window.navigator.standalone||/iPhone|iPad/.test(navigator.userAgent))}
+function setupSpeech(){
+  dict=xiKey()?makeXiDict():(nativeDictAllowed()?makeDict():null);
+  if(dict){
+    dict.onPartial(({text})=>{const ta=$('#say');if(ta){ta.value=(S.dictBase||'')+text;S.draft=ta.value}});
+    dict.onFinal(({text})=>{const ta=$('#say');S.dictBase=(S.dictBase||'')+text+' ';if(ta){ta.value=S.dictBase;S.draft=ta.value}if(dict&&dict.auto)setTimeout(()=>{try{send()}catch(e){}},60)});
+    dict.onState(({state})=>{listening=state==='listening';const m=$('#mic');if(m){m.classList.toggle('on',listening);m.setAttribute('aria-label',listening?'Stop listening':'Start dictation')}});
+  }
+}
 function makeDict(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
   let rec=null,cb={p:()=>{},f:()=>{},s:()=>{}};
@@ -823,6 +904,17 @@ function viewToday(){
       vs,h('div',{style:'margin-top:8px;font-size:13px',text:'Speed (slower to faster)'}),rt,
       h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',text:'Test voice',onclick:()=>{if(tts)tts.speak('Good morning John. Here is your briefing voice.')}})));
   }
+  {
+    const xk=h('input',{type:'text',id:'setXi',placeholder:'ElevenLabs API key (optional)','aria-label':'ElevenLabs API key',value:xiKey(),autocomplete:'off',autocapitalize:'off'});
+    xk.addEventListener('change',()=>{lset(XI.key,xk.value.trim());xiWarned=false;setupSpeech();render()});
+    const xv=h('select',{id:'setXiVoice','aria-label':'ElevenLabs voice','style':'width:100%;min-height:44px;margin-top:8px'});
+    XI_VOICES.forEach(v=>{const o=document.createElement('option');o.value=v[0];o.textContent=v[1];xv.append(o)});
+    xv.value=xiVoice();if(xv.value!==xiVoice())xv.value=XI_VOICES[0][0];
+    xv.addEventListener('change',()=>{lset(XI.voice,xv.value);if(tts)tts.speak('Good morning John. This is my new voice.')});
+    st.append(h('div',{style:'margin-top:18px;font-weight:800',text:'Natural voice and microphone (ElevenLabs)'}),
+      h('div',{class:'note',text:'Optional. With an ElevenLabs key, Compass speaks in a natural British voice and the microphone works on your iPhone, including a hands-free Conversation mode on the Talk tab. The key is saved on this device only. Without it, Compass uses the phone voice.'}),
+      xk,xv,h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',text:'Test natural voice',onclick:()=>{if(tts){if(tts.prime)tts.prime();tts.speak('Good morning John. Here is your briefing voice.')}}})));
+  }
   frag.append(st);
   frag.append(h('section',{class:'card'},h('h2',{},'Open'),h('div',{class:'links'},
     h('a',{href:'https://calendar.google.com',target:'_blank',rel:'noopener',text:'Calendar'}),
@@ -858,7 +950,7 @@ function viewTalk(){
   const mic=h('button',{class:'mic'+(listening?' on':''),id:'mic','aria-label':listening?'Stop listening':'Start dictation',onclick:toggleMic,hidden:dict?false:true},
     (()=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width','26');s.setAttribute('height','26');s.setAttribute('fill','none');s.setAttribute('stroke','#fff');s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');
       s.innerHTML='<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';return s})());
-  f.append(h('div',{class:'talk'},dict?null:h('div',{class:'note',style:'margin-bottom:6px',text:'To speak: tap the box, then the microphone on your keyboard, and talk.'}),h('div',{class:'talkbox'},ta,mic,h('button',{id:'sendBtn',onclick:send,text:'Send'}))));
+  f.append(h('div',{class:'talk'},dict?(dict.auto?h('div',{style:'margin-bottom:6px'},h('button',{class:'ghost small',id:'convoBtn','aria-pressed':S.convo?'true':'false',text:S.convo?'Conversation: on':'Conversation: off',onclick:()=>{S.convo=!S.convo;if(S.convo){if(tts&&tts.prime)tts.prime();if(!listening)startMic()}else{if(listening)stopMic()}render()}})):null):h('div',{class:'note',style:'margin-bottom:6px',text:'To speak: tap the box, then the microphone on your keyboard, and talk.'}),h('div',{class:'talkbox'},ta,mic,h('button',{id:'sendBtn',onclick:send,text:'Send'}))));
   setTimeout(()=>{const l=$('#msgs');if(l&&l.lastElementChild)l.lastElementChild.scrollIntoView({block:'nearest'})},0);
   ta.setAttribute('enterkeyhint','send');ta.setAttribute('autocapitalize','sentences');
   return f;
@@ -1048,6 +1140,7 @@ async function send(){
   }
   S.msgs[idx]={who:'ai',text:reply,pending};render();
   if(S.voice&&tts){try{await tts.speak(reply.replace(/\nSaved to .*$/,''))}catch(e){}}
+  if(S.convo&&dict&&dict.auto&&!listening&&S.tab==='talk'){setTimeout(()=>{if(S.convo&&!listening)startMic()},400)}
 }
 function toggleMic(){ if(listening)stopMic(); else startMic(); }
 function startMic(){
@@ -1174,12 +1267,7 @@ $('#speakToggle').addEventListener('click',()=>{S.voice=!S.voice;try{localStorag
 /* ---------- Boot ---------- */
 async function boot(){
   lsLoad();try{S.voice=localStorage.getItem('jarvis.voice')!=='0'}catch(e){}
-  mcp=mcpShim;sample=sampleShim;tts=ttsShim;dict=(window.navigator.standalone||/iPhone|iPad/.test(navigator.userAgent))?null:makeDict();
-  if(dict){
-    dict.onPartial(({text})=>{const ta=$('#say');if(ta){ta.value=(S.dictBase||'')+text;S.draft=ta.value}});
-    dict.onFinal(({text})=>{const ta=$('#say');S.dictBase=(S.dictBase||'')+text+' ';if(ta){ta.value=S.dictBase;S.draft=ta.value}});
-    dict.onState(({state})=>{listening=state==='listening';const m=$('#mic');if(m){m.classList.toggle('on',listening);m.setAttribute('aria-label',listening?'Stop listening':'Start dictation')}});
-  }
+  mcp=mcpShim;sample=sampleShim;tts=ttsDyn;setupSpeech();
   render();
   loadToday();
   if(tokOk())syncNow();else silentRefresh();
