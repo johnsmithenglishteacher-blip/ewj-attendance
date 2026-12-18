@@ -557,7 +557,7 @@ const ttsDyn={
   stop(){try{xiTts.stop()}catch(e){}try{ttsShim&&ttsShim.stop()}catch(e){}}
 };
 function makeXiDict(){
-  let cb={p:()=>{},f:()=>{},s:()=>{}},rec=null,stream=null,chunks=[],ctx=null,timer=null;
+  let emptyRuns=0,cb={p:()=>{},f:()=>{},s:()=>{}},rec=null,stream=null,chunks=[],ctx=null,timer=null;
   const api={auto:true,
     onPartial:f=>{cb.p=f},onFinal:f=>{cb.f=f},onState:f=>{cb.s=f},
     async start(){
@@ -569,19 +569,19 @@ function makeXiDict(){
       rec.onstop=async()=>{
         try{stream.getTracks().forEach(t=>t.stop())}catch(e){}
         const blob=new Blob(chunks,{type:rec.mimeType||mt||'audio/mp4'});
-        if(blob.size<3000){cb.s({state:'idle'});return}
+        if(blob.size<3000||!api.__heard){cb.s({state:'idle'});api.__heard=false;return}api.__heard=false;
         cb.s({state:'busy'});toast('Listening done. Transcribing...');
-        try{const fd=new FormData();fd.append('file',blob,'speech.'+(/mp4/.test(blob.type)?'m4a':'webm'));fd.append('model_id','scribe_v1');
+        try{const fd=new FormData();fd.append('file',blob,'speech.'+(/mp4/.test(blob.type)?'m4a':'webm'));fd.append('model_id','scribe_v1');fd.append('tag_audio_events','false');{const lg=lget('compass.lang')||'auto';if(lg!=='auto')fd.append('language_code',lg)}
           const r=await fetch('https://api.elevenlabs.io/v1/speech-to-text',{method:'POST',headers:{'xi-api-key':xiKey()},body:fd});
-          if(!r.ok)throw {code:r.status};const j=await r.json();if(j&&j.text)cb.f({text:String(j.text).trim()});else toast('I did not catch that. Try again.')}
+          if(!r.ok)throw {code:r.status};const j=await r.json();const tx=String((j&&j.text)||'').replace(/[\[(][^\])]*[\])]/g,' ').replace(/\s+/g,' ').trim();if(/[A-Za-zÀ-ÿ]{2,}/.test(tx)){emptyRuns=0;cb.f({text:tx})}else{emptyRuns++;if(emptyRuns>=2&&S.convo){S.convo=false;toast('I only heard background noise. Conversation is off.');render()}else toast('I did not catch that.')}}
         catch(e){toast(e&&e.code===401?'ElevenLabs key was not accepted.':'Could not transcribe. Try again.')}
         cb.s({state:'idle'});
       };
       rec.start();cb.s({state:'listening'});
       try{ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream),an=ctx.createAnalyser();an.fftSize=512;src.connect(an);
-        const buf=new Uint8Array(an.fftSize);let heard=false,quiet=0;const t0=Date.now();
+        const buf=new Uint8Array(an.fftSize);let heard=false,quiet=0,loud=0;const t0=Date.now();
         timer=setInterval(()=>{an.getByteTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++)m=Math.max(m,Math.abs(buf[i]-128));
-          if(m>14){heard=true;quiet=0}else quiet+=100;
+          if(m>26){loud++;quiet=0;if(loud>=4){heard=true;api.__heard=true}}else{quiet+=100;if(!heard)loud=0}
           if((heard&&quiet>=1800)||(!heard&&Date.now()-t0>9000)||Date.now()-t0>60000)api.stop()},100)}catch(e){}
     },
     async stop(){clearInterval(timer);try{ctx&&ctx.close()}catch(e){};try{rec&&rec.state!=='inactive'&&rec.stop()}catch(e){}}
@@ -928,7 +928,7 @@ function viewToday(){
     xv.addEventListener('change',()=>{lset(XI.voice,xv.value);if(tts)tts.speak('Good morning John. This is my new voice.')});
     st.append(h('div',{style:'margin-top:18px;font-weight:800',text:'Natural voice and microphone (ElevenLabs)'}),
       h('div',{class:'note',text:'Optional. With an ElevenLabs key, Compass speaks in a natural British voice and the microphone works on your iPhone, including a hands-free Conversation mode on the Talk tab. The key is saved on this device only. Without it, Compass uses the phone voice.'}),
-      xk,xv,h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',text:'Test natural voice',onclick:()=>{if(tts){if(tts.prime)tts.prime();tts.speak('Good morning John. Here is your briefing voice.')}}})));
+      xk,xv,(()=>{const ls=h('select',{id:'setLang','aria-label':'Language you speak','style':'width:100%;min-height:44px;margin-top:8px'});[['auto','English, Spanish or Catalan (automatic)'],['en','English only'],['es','Solo español'],['ca','Només català']].forEach(a=>{const o=document.createElement('option');o.value=a[0];o.textContent=a[1];ls.append(o)});ls.value=lget('compass.lang')||'auto';ls.addEventListener('change',()=>lset('compass.lang',ls.value));return ls})(),h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',text:'Test natural voice',onclick:()=>{if(tts){if(tts.prime)tts.prime();tts.speak('Good morning John. Here is your briefing voice.')}}})));
   }
   frag.append(st);
   frag.append(h('section',{class:'card'},h('h2',{},'Open'),h('div',{class:'links'},
