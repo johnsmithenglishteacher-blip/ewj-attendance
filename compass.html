@@ -487,13 +487,19 @@ function aiErr(e){const c=e&&e.code;
 let bestVoice=null;
 function pickVoice(){const v=(window.speechSynthesis&&speechSynthesis.getVoices())||[];
   const sc=x=>(/premium|enhanced/i.test(x.name)?4:0)+(/^en[-_]GB/i.test(x.lang)?3:/^en/i.test(x.lang)?1:0)+(/daniel|serena|oliver|kate|samantha/i.test(x.name)?1:0);
-  bestVoice=v.filter(x=>/^en/i.test(x.lang)).sort((a,b)=>sc(b)-sc(a))[0]||null}
-if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+  bestVoice=v.filter(x=>/^en/i.test(x.lang)).sort((a,b)=>sc(b)-sc(a))[0]||null;
+  try{const pref=localStorage.getItem('compass.voice');if(pref){const m=v.find(x=>x.voiceURI===pref);if(m)bestVoice=m}}catch(e){}}
+function vRate(){let r=1;try{r=parseFloat(localStorage.getItem('compass.rate'))}catch(e){}return(r>=0.6&&r<=1.4)?r:1}
+function fillVoiceSelect(sel){if(!sel||!window.speechSynthesis)return;const v=speechSynthesis.getVoices()||[];let cur='';try{cur=localStorage.getItem('compass.voice')||''}catch(e){}
+  sel.textContent='';const o0=document.createElement('option');o0.value='';o0.textContent='Automatic (best British voice)';sel.append(o0);
+  v.slice().sort((a,b)=>{const ka=(/^en[-_]GB/i.test(a.lang)?0:/^en/i.test(a.lang)?1:2),kb=(/^en[-_]GB/i.test(b.lang)?0:/^en/i.test(b.lang)?1:2);return ka-kb||a.name.localeCompare(b.name)}).forEach(x=>{const o=document.createElement('option');o.value=x.voiceURI;o.textContent=x.name+' ('+x.lang+')';sel.append(o)});
+  sel.value=cur;if(sel.value!==cur)sel.value=''}
+if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=()=>{pickVoice();fillVoiceSelect(document.getElementById('setVoice'))}}
 const ttsShim=('speechSynthesis' in window)?{
   prime(){try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}catch(e){}},
   speak:async t=>{speechSynthesis.cancel();const es=/[áéíóúñ¿¡àèòç]|\b(el|la|que|per|para|hola)\b/i.test(t);const u=new SpeechSynthesisUtterance(t);
-    if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=1.02;speechSynthesis.speak(u)},
-  speakQueue:async parts=>{speechSynthesis.cancel();parts.forEach(t=>{t=String(t).trim();if(!t)return;const es=/[áéíóúñ¿¡àèòç]|\b(el|la|que|per|para|hola)\b/i.test(t);const u=new SpeechSynthesisUtterance(t);if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=1;speechSynthesis.speak(u)})},
+    if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=vRate();speechSynthesis.speak(u)},
+  speakQueue:async parts=>{speechSynthesis.cancel();parts.forEach(t=>{t=String(t).trim();if(!t)return;const es=/[áéíóúñ¿¡àèòç]|\b(el|la|que|per|para|hola)\b/i.test(t);const u=new SpeechSynthesisUtterance(t);if(es){u.lang='es-ES'}else{u.lang='en-GB';if(bestVoice)u.voice=bestVoice}u.rate=vRate();speechSynthesis.speak(u)})},
   stop:()=>speechSynthesis.cancel()}:null;
 function makeDict(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
@@ -806,6 +812,17 @@ function viewToday(){
   st.append(h('div',{class:'note',style:'margin:8px 0',text:'Client ID and API key are saved on this device only. Tasks, goals and ticks sync to your Google account (private app storage), so the phone and laptop match.'}),f1,h('div',{style:'height:8px'}),f2,
     h('div',{style:'margin-top:10px;display:flex;gap:8px;flex-wrap:wrap'},
       h('button',{onclick:async()=>{lset(LSK.cid,f1.value.trim());lset(LSK.key,f2.value.trim());await gConnect()},text:tokOk()?'Calendar connected. Reconnect':'Connect Google Calendar'})));
+  if(window.speechSynthesis){
+    const vs=h('select',{id:'setVoice','aria-label':'Voice','style':'width:100%;min-height:44px;margin-top:6px'});
+    fillVoiceSelect(vs);
+    vs.addEventListener('change',()=>{lset('compass.voice',vs.value);pickVoice();if(tts)tts.speak('Good morning John. This is how I sound.')});
+    const rt=h('input',{type:'range',id:'setRate',min:'0.7',max:'1.3',step:'0.05',value:String(vRate()),'aria-label':'Speaking speed','style':'width:100%'});
+    rt.addEventListener('change',()=>{lset('compass.rate',rt.value);if(tts)tts.speak('This is my speaking speed.')});
+    st.append(h('div',{style:'margin-top:14px;font-weight:800',text:'Voice'}),
+      h('div',{class:'note',text:'Pick the voice that reads your briefing and replies. The list shows the voices this device gives to Compass. It is saved on this device.'}),
+      vs,h('div',{style:'margin-top:8px;font-size:13px',text:'Speed (slower to faster)'}),rt,
+      h('div',{style:'margin-top:8px'},h('button',{class:'ghost small',text:'Test voice',onclick:()=>{if(tts)tts.speak('Good morning John. Here is your briefing voice.')}})));
+  }
   frag.append(st);
   frag.append(h('section',{class:'card'},h('h2',{},'Open'),h('div',{class:'links'},
     h('a',{href:'https://calendar.google.com',target:'_blank',rel:'noopener',text:'Calendar'}),
@@ -856,6 +873,12 @@ function viewWeek(){
     h('button',{class:'small',text:'Accept',onclick:()=>{x.kind='task';saveItem(x)}}),
     h('button',{class:'ghost small',text:'Drop',onclick:()=>delItem(x.id)}))));
   f.append(rv);
+  const pa=h('section',{class:'card top3','aria-label':'Plan ahead'},h('h2',{},'Plan ahead: top 3',h('small',{text:'next 7 days'})),
+    h('div',{class:'note',text:'Write your three priorities for each coming day. They appear in Top 3 on that day.'}));
+  for(let i=1;i<=7;i++){const dk=addDays(key,i),dd=dayDoc(dk),dt=new Date(dk+'T12:00:00Z');
+    pa.append(h('div',{class:'aghead',style:'margin-top:12px'},h('b',{text:i===1?'Tomorrow':dt.toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'})}),h('span',{text:dt.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'})})));
+    for(let j=0;j<3;j++)pa.append(h('div',{class:'row'},h('input',{type:'text',value:dd.top3[j]||'',placeholder:'Top '+(j+1),maxlength:120,'aria-label':'Top '+(j+1)+' for '+dk,onchange:ev=>{dd.top3[j]=ev.target.value.trim();saveDay(dk)}})));}
+  f.append(pa);
   const tasks=S.items.filter(x=>x.kind==='task'&&!x.done);
   const tk=h('section',{class:'card'},h('h2',{},'Open tasks',h('small',{text:tasks.length+''})));
   if(!tasks.length)tk.append(h('div',{class:'empty',text:'No open tasks.'}));
