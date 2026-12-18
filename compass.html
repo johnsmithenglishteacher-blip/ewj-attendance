@@ -885,7 +885,7 @@ function viewToday(){
   frag.append(tl);
 
   const st=h('details',{class:'card',id:'settingsBox'},h('summary',{style:'font-weight:800;cursor:pointer;min-height:44px;display:flex;align-items:center'},'Settings'));
-  st.open=!!S.setOpen;st.addEventListener('toggle',()=>{S.setOpen=st.open});
+  st.open=!!S.setOpen;{const sm=st.querySelector('summary');sm.setAttribute('role','button');sm.addEventListener('click',e=>{e.preventDefault();st.open=!st.open;S.setOpen=st.open;if(st.open)setTimeout(()=>{try{st.scrollIntoView({behavior:'smooth',block:'start'})}catch(x){}},60)})}
   const f1=h('input',{type:'text',id:'setCid',placeholder:'Google Client ID (ends .apps.googleusercontent.com)','aria-label':'Google Client ID',value:lget(LSK.cid)});
   f1.addEventListener('input',()=>lset(LSK.cid,f1.value.trim()));
   const f2=h('input',{type:'text',id:'setKey',placeholder:'Claude API key (sk-ant-...)','aria-label':'Claude API key',value:lget(LSK.key)});
